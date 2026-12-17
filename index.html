@@ -71,6 +71,9 @@
         <button onclick="openVoiceModal()" class="px-2.5 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-xs sm:text-sm font-medium flex items-center gap-1 transition" title="Налаштування озвучки">
           <span>🔊</span><span class="hidden md:inline">Голос</span>
         </button>
+        <button onclick="clearAllWords()" class="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-500 text-xs sm:text-sm font-medium flex items-center gap-1 transition" title="Скинути всі слова">
+          <span>🗑</span><span class="hidden sm:inline">Скинути слова</span>
+        </button>
         <button onclick="toggleTheme()" class="p-1.5 px-2.5 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-sm transition" title="Змінити тему">
           <span id="themeIcon">☀️</span>
         </button>
@@ -243,7 +246,7 @@
       theme: 'dark',
       voiceURI: '',
       rate: 0.95,
-      onlineAudio: true,
+      onlineAudio: false,
       filtersOpen: true
     };
 
@@ -337,7 +340,14 @@
       switchMode('flashcards');
 
       if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
+        navigator.serviceWorker.getRegistrations()
+          .then((regs) => regs.forEach((r) => r.unregister()))
+          .catch(() => {});
+      }
+      if ('caches' in window) {
+        caches.keys()
+          .then((keys) => keys.forEach((k) => caches.delete(k)))
+          .catch(() => {});
       }
 
       window.addEventListener('keydown', (e) => {
@@ -496,7 +506,10 @@
       if (!clean || /\s/.test(clean) || !/^[a-z-]+$/.test(clean)) return null;
       if (audioCache.has(clean)) return audioCache.get(clean);
       try {
-        const res = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(clean)}`);
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 800);
+        const res = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(clean)}`, { signal: ctrl.signal });
+        clearTimeout(timer);
         if (!res.ok) { audioCache.set(clean, null); return null; }
         const data = await res.json();
         const phonetics = data?.[0]?.phonetics || [];
